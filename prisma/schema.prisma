@@ -1,0 +1,87 @@
+// SQLite by default. For PostgreSQL change `provider` to "postgresql" and set DATABASE_URL.
+// Enums are stored as strings and tags as JSON text so the same schema works on both.
+// Money is stored as integer paise (₹1 = 100) to avoid floating-point drift.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model AppSettings {
+  id               String   @id @default("singleton")
+  aiProvider       String   @default("openai") // openai | gemini
+  openaiModel      String   @default("gpt-4o-mini")
+  geminiModel      String   @default("gemini-2.5-flash")
+  openaiKeyEnc     String? // AES-256-GCM (see lib/crypto.ts)
+  geminiKeyEnc     String?
+  autoClassify     Boolean  @default(true)
+  llmParseFallback Boolean  @default(true)
+  ingestTokenEnc   String?
+  updatedAt        DateTime @updatedAt
+}
+
+model Transaction {
+  id                  String   @id @default(cuid())
+  clientId            String?  @unique // idempotency key for offline-queued entries
+  channel             String // UPI | BANK | CASH
+  direction           String // DEBIT | CREDIT
+  amountPaise         Int
+  occurredAt          DateTime
+  timeKnown           Boolean  @default(true)
+  counterparty        String?
+  normalizedMerchant  String?
+  note                String?
+  upiRefId            String?
+  upiApp              String? // GPay | PhonePe | Paytm | BHIM | Bank SMS | Unknown
+  sources             String   @default("[]") // JSON array of apps that reported this payment
+  bank                String?
+  accountLast4        String?
+  cashKind            String? // EXPENSE | INCOME | ATM_WITHDRAWAL | ADJUSTMENT
+  category            String?
+  subcategory         String?
+  tags                String   @default("[]") // JSON array
+  confidence          Float?
+  classifiedBy        String? // RULE | USER_RULE | AI | USER
+  excludeFromTotals   Boolean  @default(false) // ATM legs, adjustments, self-transfers
+  isAtm               Boolean  @default(false)
+  linkedTransactionId String?
+  receiptFile         String?
+  rawText             String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([upiRefId, direction])
+  @@index([occurredAt])
+  @@index([channel, occurredAt])
+  @@index([category])
+  @@index([linkedTransactionId])
+}
+
+model IngestionLog {
+  id            String   @id @default(cuid())
+  receivedAt    DateTime @default(now())
+  via           String // WEBHOOK | PASTE | SCREENSHOT | SIMULATOR
+  status        String // CREATED | MERGED | DUPLICATE | IGNORED | FAILED
+  parseMethod   String?
+  confidence    Float?
+  rawText       String
+  rawHash       String
+  transactionId String?
+  detail        String?
+
+  @@index([receivedAt])
+  @@index([rawHash, receivedAt])
+}
+
+model MerchantRule {
+  id          String   @id @default(cuid())
+  key         String   @unique // normalised merchant key (see lib/ai/service.ts)
+  category    String
+  subcategory String?
+  displayName String?
+  createdAt   DateTime @default(now())
+}

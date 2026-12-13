@@ -1,0 +1,27 @@
+<!-- What scripts/patch-android.mjs inserts into android/app/src/main/AndroidManifest.xml.
+     Shown here for reference if you'd rather add it by hand. -->
+
+<!-- 1) Just before <application ...> -->
+<uses-permission android:name="android.permission.RECEIVE_SMS" />
+
+<!-- 2) Just before </application> -->
+<service
+    android:name=".UpiNotificationListener"
+    android:label="Kharcha UPI capture"
+    android:exported="true"
+    android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+    <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+    </intent-filter>
+</service>
+
+<receiver
+    android:name=".UpiSmsReceiver"
+    android:exported="true"
+    android:permission="android.permission.BROADCAST_SMS">
+    <intent-filter>
+        <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+    </intent-filter>
+</receiver>
+
+<!-- 3) app/build.gradle -> dependencies { implementation "androidx.work:work-runtime:2.9.1" } -->
